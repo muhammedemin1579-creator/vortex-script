@@ -76,7 +76,7 @@ do
     print("[Vertex] Noclip modulu yuklendi. Durum: " .. (getgenv().VertexNoclip and "ACIK" or "KAPALI") .. " (N ile ac/kapat)")
 end
 
--- Fly modulu (F tusu ile ac/kapat, varsayilan: kapali)
+-- Fly modulu (H tusu ile ac/kapat, varsayilan: kapali)
 do
     local RunService = Services.RunService
     local UserInputService = Services.UserInputService
@@ -84,103 +84,114 @@ do
     if getgenv().VertexFly == nil then
         getgenv().VertexFly = false
     end
-    getgenv().VertexFlySpeed = getgenv().VertexFlySpeed or 60
+    getgenv().VertexFlySpeed = 90
 
     local flying = false
-    local bv, bg
+    local bv, bg, conn
 
     local function getCharacterParts()
         local char = LocalPlayer.Character
-        if not char then return nil, nil end
+        if not char then return nil, nil, nil end
         local hum = char:FindFirstChildOfClass("Humanoid")
-        local root = char:FindFirstChild("HumanoidRootPart")
-        return hum, root
+        local root = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+        return char, hum, root
     end
 
     local function stopFly()
         flying = false
+        if conn then
+            conn:Disconnect()
+            conn = nil
+        end
         if bv then pcall(function() bv:Destroy() end) bv = nil end
         if bg then pcall(function() bg:Destroy() end) bg = nil end
-        local hum = select(1, getCharacterParts())
+        local _, hum = getCharacterParts()
         if hum then
             hum.PlatformStand = false
+            pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
         end
     end
 
     local function startFly()
-        local hum, root = getCharacterParts()
+        local _, hum, root = getCharacterParts()
         if not hum or not root then return end
 
         stopFly()
         flying = true
+        hum.PlatformStand = true
 
         bv = Instance.new("BodyVelocity")
         bv.Name = "VertexFlyBV"
-        bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+        bv.MaxForce = Vector3.new(1e9, 1e9, 1e9)
         bv.Velocity = Vector3.zero
         bv.Parent = root
 
         bg = Instance.new("BodyGyro")
         bg.Name = "VertexFlyBG"
-        bg.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+        bg.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
         bg.P = 10000
-        bg.CFrame = root.CFrame
+        bg.CFrame = workspace.CurrentCamera and workspace.CurrentCamera.CFrame or root.CFrame
         bg.Parent = root
 
-        hum.PlatformStand = true
-    end
-
-    RunService.RenderStepped:Connect(function()
-        if not getgenv().VertexFly then
-            if flying then
+        conn = RunService.RenderStepped:Connect(function()
+            if not getgenv().VertexFly then
                 stopFly()
+                return
             end
-            return
-        end
 
-        local hum, root = getCharacterParts()
-        local cam = workspace.CurrentCamera
-        if not hum or not root or not cam then return end
+            local _, hum2, root2 = getCharacterParts()
+            local cam = workspace.CurrentCamera
+            if not hum2 or not root2 or not cam then return end
 
-        if not flying or not bv or not bv.Parent or not bg or not bg.Parent then
-            startFly()
-            hum, root = getCharacterParts()
-            if not hum or not root or not bv or not bg then return end
-        end
+            if not bv or not bv.Parent or not bg or not bg.Parent then
+                bv = Instance.new("BodyVelocity")
+                bv.Name = "VertexFlyBV"
+                bv.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+                bv.Velocity = Vector3.zero
+                bv.Parent = root2
 
-        hum.PlatformStand = true
+                bg = Instance.new("BodyGyro")
+                bg.Name = "VertexFlyBG"
+                bg.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+                bg.P = 10000
+                bg.CFrame = cam.CFrame
+                bg.Parent = root2
+            end
 
-        local move = Vector3.zero
-        if UserInputService:IsKeyDown(Enum.KeyCode.W) then
-            move = move + cam.CFrame.LookVector
-        end
-        if UserInputService:IsKeyDown(Enum.KeyCode.S) then
-            move = move - cam.CFrame.LookVector
-        end
-        if UserInputService:IsKeyDown(Enum.KeyCode.A) then
-            move = move - cam.CFrame.RightVector
-        end
-        if UserInputService:IsKeyDown(Enum.KeyCode.D) then
-            move = move + cam.CFrame.RightVector
-        end
-        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
-            move = move + Vector3.new(0, 1, 0)
-        end
-        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
-            move = move - Vector3.new(0, 1, 0)
-        end
+            hum2.PlatformStand = true
 
-        if move.Magnitude > 0 then
-            move = move.Unit * (getgenv().VertexFlySpeed or 60)
-        end
+            local move = Vector3.zero
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+                move += cam.CFrame.LookVector
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+                move -= cam.CFrame.LookVector
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+                move -= cam.CFrame.RightVector
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+                move += cam.CFrame.RightVector
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                move += Vector3.new(0, 1, 0)
+            end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+                move -= Vector3.new(0, 1, 0)
+            end
 
-        bv.Velocity = move
-        bg.CFrame = cam.CFrame
-    end)
+            if move.Magnitude > 0 then
+                move = move.Unit * (getgenv().VertexFlySpeed or 90)
+            end
+
+            bv.Velocity = move
+            bg.CFrame = cam.CFrame
+        end)
+    end
 
     UserInputService.InputBegan:Connect(function(input, gameProcessed)
         if gameProcessed then return end
-        if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Enum.KeyCode.F then
+        if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Enum.KeyCode.H then
             getgenv().VertexFly = not getgenv().VertexFly
             if getgenv().VertexFly then
                 startFly()
@@ -198,7 +209,7 @@ do
         end
     end)
 
-    print("[Vertex] Fly modulu yuklendi. Durum: " .. (getgenv().VertexFly and "ACIK" or "KAPALI") .. " (F ile ac/kapat, Hiz: " .. tostring(getgenv().VertexFlySpeed) .. ")")
+    print("[Vertex] Fly modulu yuklendi. Durum: " .. (getgenv().VertexFly and "ACIK" or "KAPALI") .. " (H ile ac/kapat, Hiz: " .. tostring(getgenv().VertexFlySpeed) .. ")")
 end
 
 -- Spin / Anti-Aim modulu (G tusu ile ac/kapat, varsayilan: kapali)
